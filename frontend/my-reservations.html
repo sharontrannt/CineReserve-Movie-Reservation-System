@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>My Reservations - CineBook</title>
+  <link rel="stylesheet" href="/css/style.css">
+  
+</head>
+<body>
+  <nav class="navbar">
+    <a href="/movies.html" class="navbar-brand">&#127916; <span>CineBook</span></a>
+    <ul class="navbar-nav">
+      <li><a href="/movies.html" id="nav-movies">Movies</a></li>
+    </ul>
+    <div class="navbar-user" id="navbar-user"></div>
+  </nav>
+  <div class="container">
+    <div class="page-header">
+      <div>
+        <h1 class="page-title">&#127915; My Tickets</h1>
+        <p class="page-subtitle">Manage your movie reservations</p>
+      </div>
+      <a href="/movies.html" class="btn btn-secondary">Browse Movies</a>
+    </div>
+    <div id="alert-container"></div>
+    <div id="reservations-container">
+      <div class="loading"><div class="spinner"></div><span>Loading reservations...</span></div>
+    </div>
+  </div>
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', async () => {
+      if (!requireAuth()) return;
+      setupNavbar();
+      await loadReservations();
+    });
+
+    async function loadReservations() {
+      try {
+        const reservations = await api.getMyReservations();
+        renderReservations(reservations);
+      } catch(e) {
+        document.getElementById('reservations-container').innerHTML =
+          '<div class="alert alert-error">' + e.message + '</div>';
+      }
+    }
+
+    function renderReservations(list) {
+      const c = document.getElementById('reservations-container');
+      if (!list.length) {
+        c.innerHTML = `<div class="empty-state">
+          <div class="icon">&#127915;</div>
+          <h3>No reservations yet</h3>
+          <p>Book your first movie experience!</p>
+          <a href="/movies.html" class="btn btn-primary" style="margin-top:1rem">Browse Movies</a>
+        </div>`;
+        return;
+      }
+
+      const upcoming = list.filter(r => r.status === 'CONFIRMED' && new Date(r.showStartTime) > new Date());
+      const past = list.filter(r => r.status !== 'CONFIRMED' || new Date(r.showStartTime) <= new Date());
+
+      let html = '';
+      if (upcoming.length) {
+        html += '<h2 style="margin-bottom:1rem;font-size:1rem;font-weight:600;color:var(--text-secondary)">UPCOMING</h2>';
+        html += upcoming.map(r => reservationCard(r, true)).join('');
+      }
+      if (past.length) {
+        html += '<h2 style="margin:1.5rem 0 1rem;font-size:1rem;font-weight:600;color:var(--text-secondary)">PAST / CANCELLED</h2>';
+        html += past.map(r => reservationCard(r, false)).join('');
+      }
+      c.innerHTML = html;
+    }
+
+    function reservationCard(r, canCancel) {
+      const seats = r.seats ? r.seats.map(s => s.rowLabel + s.seatNumber).join(', ') : '-';
+      return `<div class="reservation-card">
+        <div class="reservation-header">
+          <div>
+            <div class="reservation-movie">${r.movieTitle}</div>
+            <div class="reservation-meta">
+              ${formatDate(r.showStartTime)} at ${formatTime(r.showStartTime)} &bull; ${r.theaterName}
+            </div>
+          </div>
+          <span class="badge badge-${r.status.toLowerCase()}">${r.status}</span>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem">
+          <div>
+            <span style="color:var(--text-secondary);font-size:0.875rem">Seats: </span>
+            <span style="font-weight:600">${seats}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:1rem">
+            <span style="color:var(--accent-gold);font-weight:700">${formatCurrency(r.totalPrice)}</span>
+            ${canCancel ? `<button class="btn btn-danger btn-sm" onclick="cancelReservation(${r.id})">Cancel</button>` : ''}
+          </div>
+        </div>
+      </div>`;
+    }
+
+    async function cancelReservation(id) {
+      if (!confirm('Are you sure you want to cancel this reservation?')) return;
+      try {
+        await api.cancelReservation(id);
+        showAlert('alert-container', 'Reservation cancelled', 'success');
+        await loadReservations();
+      } catch(e) {
+        showAlert('alert-container', e.message || 'Failed to cancel');
+      }
+    }
+  </script>
+</body></html>

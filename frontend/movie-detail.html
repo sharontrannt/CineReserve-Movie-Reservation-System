@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Movie Detail - CineBook</title>
+  <link rel="stylesheet" href="/css/style.css">
+  
+</head>
+<body>
+  <nav class="navbar">
+    <a href="/movies.html" class="navbar-brand">&#127916; <span>CineBook</span></a>
+    <ul class="navbar-nav">
+      <li><a href="/movies.html" id="nav-movies">Movies</a></li>
+    </ul>
+    <div class="navbar-user" id="navbar-user"></div>
+  </nav>
+  <div class="container">
+    <div id="movie-detail-container">
+      <div class="loading"><div class="spinner"></div><span>Loading movie...</span></div>
+    </div>
+  </div>
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const movieId = params.get('id');
+    let selectedDate = getDateString(1);
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      setupNavbar();
+      if (!movieId) { window.location.href = '/movies.html'; return; }
+      try {
+        const movie = await api.getMovie(movieId);
+        renderMovie(movie);
+        await loadShowtimes();
+      } catch(e) {
+        document.getElementById('movie-detail-container').innerHTML =
+          '<div class="alert alert-error">Failed to load movie: ' + e.message + '</div>';
+      }
+    });
+
+    function renderMovie(m) {
+      document.title = m.title + ' - CineBook';
+      document.getElementById('movie-detail-container').innerHTML = `
+        <div style="display:grid;grid-template-columns:280px 1fr;gap:2rem;padding:2rem 0" id="main-grid">
+          <div>
+            ${m.posterUrl
+              ? `<img src="${m.posterUrl}" alt="${m.title}" style="width:100%;border-radius:12px;box-shadow:0 8px 32px rgba(0,0,0,0.6)" onerror="this.style.display='none'">`
+              : `<div style="width:100%;aspect-ratio:2/3;background:var(--bg-card);border-radius:12px;display:flex;align-items:center;justify-content:center;font-size:4rem">&#127916;</div>`}
+          </div>
+          <div>
+            <a href="/movies.html" style="color:var(--text-muted);font-size:0.875rem">&#8592; Back to Movies</a>
+            <h1 style="font-size:2rem;font-weight:700;margin:0.75rem 0 0.5rem">${m.title}</h1>
+            <div style="display:flex;gap:0.75rem;align-items:center;margin-bottom:1rem;flex-wrap:wrap">
+              <span class="movie-genre">${m.genre}</span>
+              <span class="tag">&#9200; ${m.durationMinutes} min</span>
+            </div>
+            <p style="color:var(--text-secondary);line-height:1.7;margin-bottom:1.5rem">${m.description || ''}</p>
+            <hr style="border-color:var(--border);margin-bottom:1.5rem">
+            <h2 style="font-size:1.2rem;font-weight:600;margin-bottom:1rem">&#128197; Select Date</h2>
+            <div class="date-nav" id="date-nav"></div>
+            <div id="showtimes-container" style="margin-top:1.25rem">
+              <div class="loading"><div class="spinner"></div></div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      // Responsive layout
+      if (window.innerWidth < 768) {
+        document.getElementById('main-grid').style.gridTemplateColumns = '1fr';
+      }
+
+      // Render date buttons (today + next 6 days)
+      const nav = document.getElementById('date-nav');
+      for (let i = 0; i < 7; i++) {
+        const d = new Date(); d.setDate(d.getDate() + i);
+        const ds = d.toISOString().split('T')[0];
+        const label = i === 0 ? 'Today' : i === 1 ? 'Tomorrow' :
+          d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+        const btn = document.createElement('button');
+        btn.className = 'date-btn' + (ds === selectedDate ? ' active' : '');
+        btn.textContent = label;
+        btn.dataset.date = ds;
+        btn.onclick = () => selectDate(ds);
+        nav.appendChild(btn);
+      }
+    }
+
+    function selectDate(d) {
+      selectedDate = d;
+      document.querySelectorAll('.date-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.date === d);
+      });
+      loadShowtimes();
+    }
+
+    async function loadShowtimes() {
+      const c = document.getElementById('showtimes-container');
+      if (!c) return;
+      c.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+      try {
+        const showtimes = await api.getShowtimes(selectedDate, movieId);
+        if (!showtimes.length) {
+          c.innerHTML = '<div class="empty-state" style="padding:2rem 0"><div class="icon">&#128197;</div><p>No showtimes available for this date</p></div>';
+          return;
+        }
+        c.innerHTML = showtimes.map(s => `
+          <div class="showtime-card" onclick="bookShowtime(${s.id})">
+            <div>
+              <div class="showtime-time">${formatTime(s.startTime)}</div>
+              <div class="showtime-theater">&#127902; ${s.theaterName}</div>
+              <div class="showtime-seats">${s.availableSeats} seats available</div>
+            </div>
+            <div style="text-align:right">
+              <div class="showtime-price">${formatCurrency(s.price)}</div>
+              <button class="btn btn-primary btn-sm" onclick="event.stopPropagation();bookShowtime(${s.id})">
+                ${s.availableSeats > 0 ? 'Book Now' : '<span style=color:var(--error)>Sold Out</span>'}
+              </button>
+            </div>
+          </div>`).join('');
+      } catch(e) {
+        c.innerHTML = '<div class="alert alert-error">' + e.message + '</div>';
+      }
+    }
+
+    function bookShowtime(showtimeId) {
+      if (!isLoggedIn()) {
+        window.location.href = '/login.html?redirect=' + encodeURIComponent('/seat-selection.html?showtimeId=' + showtimeId);
+        return;
+      }
+      window.location.href = '/seat-selection.html?showtimeId=' + showtimeId;
+    }
+  </script>
+</body></html>

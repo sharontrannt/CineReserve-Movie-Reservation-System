@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Showtimes - Admin</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        .admin-layout { display: flex; min-height: 100vh; }
+        .admin-sidebar { width: 240px; background: var(--surface); border-right: 1px solid var(--border); padding: 2rem 0; display: flex; flex-direction: column; flex-shrink: 0; }
+        .admin-sidebar .logo { padding: 0 1.5rem 2rem; font-size: 1.3rem; font-weight: 700; color: var(--primary); }
+        .admin-sidebar nav a { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1.5rem; color: var(--text-secondary); text-decoration: none; transition: all 0.2s; font-size: 0.95rem; }
+        .admin-sidebar nav a:hover, .admin-sidebar nav a.active { background: rgba(229,9,20,0.1); color: var(--primary); border-left: 3px solid var(--primary); }
+        .admin-main { flex: 1; padding: 2rem; overflow-y: auto; }
+        .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; }
+        .page-header h1 { font-size: 1.8rem; font-weight: 700; }
+        .filters { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        .filters input, .filters select { padding: 0.65rem 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); }
+        .table-container { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th, .data-table td { padding: 0.85rem 1rem; text-align: left; border-bottom: 1px solid var(--border); }
+        .data-table th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); background: var(--surface-2); }
+        .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+        .table-actions { display: flex; gap: 0.5rem; }
+        .btn-sm { padding: 0.35rem 0.75rem; font-size: 0.8rem; border-radius: 6px; cursor: pointer; border: none; }
+        .btn-danger { background: #dc2626; color: white; }
+        .btn-edit { background: var(--primary); color: white; }
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center; }
+        .modal-overlay.open { display: flex; }
+        .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2rem; width: 100%; max-width: 520px; max-height: 90vh; overflow-y: auto; }
+        .modal h2 { font-size: 1.3rem; margin-bottom: 1.5rem; }
+        .form-group { margin-bottom: 1.2rem; }
+        .form-group label { display: block; margin-bottom: 0.4rem; font-size: 0.9rem; color: var(--text-secondary); }
+        .form-group input, .form-group select { width: 100%; padding: 0.65rem 0.9rem; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.95rem; }
+        .form-row { display: flex; gap: 1rem; }
+        .form-row .form-group { flex: 1; }
+        .modal-actions { display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem; }
+        .badge { padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+        .badge.seats-ok { background: rgba(16,185,129,0.15); color: #10b981; }
+        .badge.seats-low { background: rgba(251,191,36,0.15); color: #f59e0b; }
+        .badge.seats-full { background: rgba(239,68,68,0.15); color: #ef4444; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <div class="logo">🎬 Admin Panel</div>
+            <nav>
+                <a href="index.html"><span>📊</span> Dashboard</a>
+                <a href="movies.html"><span>🎥</span> Movies</a>
+                <a href="theaters.html"><span>🏛️</span> Theaters</a>
+                <a href="showtimes.html" class="active"><span>🕐</span> Showtimes</a>
+                <a href="reservations.html"><span>🎟️</span> Reservations</a>
+                <a href="users.html"><span>👥</span> Users</a>
+                <a href="../movies.html"><span>🌐</span> View Site</a>
+            </nav>
+        </aside>
+
+        <main class="admin-main">
+            <div class="page-header">
+                <h1>Showtimes</h1>
+                <button class="btn btn-primary" onclick="openAddModal()">+ Schedule Showtime</button>
+            </div>
+
+            <div class="filters">
+                <input type="date" id="dateFilter" onchange="loadShowtimes()">
+                <select id="movieFilter" onchange="loadShowtimes()">
+                    <option value="">All Movies</option>
+                </select>
+            </div>
+
+            <div id="alertBox"></div>
+
+            <div class="table-container">
+                <table class="data-table">
+                    <thead><tr><th>Movie</th><th>Theater</th><th>Start Time</th><th>End Time</th><th>Price</th><th>Availability</th><th>Actions</th></tr></thead>
+                    <tbody id="showtimesBody"><tr><td colspan="7" style="text-align:center;padding:2rem"><div class="spinner" style="margin:0 auto"></div></td></tr></tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <!-- Add/Edit Modal -->
+    <div class="modal-overlay" id="showtimeModal">
+        <div class="modal">
+            <h2 id="modalTitle">Schedule Showtime</h2>
+            <input type="hidden" id="editId">
+            <div class="form-group">
+                <label>Movie</label>
+                <select id="sMovie"></select>
+            </div>
+            <div class="form-group">
+                <label>Theater</label>
+                <select id="sTheater"></select>
+            </div>
+            <div class="form-row">
+                <div class="form-group"><label>Start Time</label><input type="datetime-local" id="sStart"></div>
+                <div class="form-group"><label>End Time</label><input type="datetime-local" id="sEnd"></div>
+            </div>
+            <div class="form-group"><label>Ticket Price ($)</label><input type="number" id="sPrice" min="1" step="0.5" value="12.50"></div>
+            <div class="modal-actions">
+                <button class="btn" onclick="closeModal()" style="background:var(--surface-2);color:var(--text)">Cancel</button>
+                <button class="btn btn-primary" onclick="saveShowtime()">Save</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Delete -->
+    <div class="modal-overlay" id="deleteModal">
+        <div class="modal" style="max-width:400px;text-align:center">
+            <div style="font-size:3rem;margin-bottom:1rem">🕐</div>
+            <h2>Delete Showtime?</h2>
+            <p style="color:var(--text-secondary);margin:0.5rem 0 1.5rem">Existing reservations for this showtime will be affected.</p>
+            <div class="modal-actions" style="justify-content:center">
+                <button class="btn" onclick="closeDeleteModal()" style="background:var(--surface-2);color:var(--text)">Cancel</button>
+                <button class="btn btn-danger btn-sm" id="confirmDeleteBtn" style="padding:0.6rem 1.5rem;font-size:0.95rem">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script>
+        requireAdmin();
+        let movies = [], theaters = [];
+        let deleteTargetId = null;
+
+        // Set default date filter to today
+        document.getElementById('dateFilter').value = getDateString(0);
+
+        async function init() {
+            try {
+                [movies, theaters] = await Promise.all([api.getMovies(), api.getTheaters()]);
+                // Populate movie filter
+                const mf = document.getElementById('movieFilter');
+                movies.forEach(m => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.title; mf.appendChild(o); });
+            } catch (e) { console.error(e); }
+            loadShowtimes();
+        }
+
+        async function loadShowtimes() {
+            document.getElementById('showtimesBody').innerHTML = `<tr><td colspan="7" style="text-align:center;padding:2rem"><div class="spinner" style="margin:0 auto"></div></td></tr>`;
+            const date = document.getElementById('dateFilter').value;
+            const movieId = document.getElementById('movieFilter').value;
+            try {
+                let showtimes;
+                if (movieId) showtimes = await api.getShowtimesByMovie(movieId);
+                else showtimes = await api.getShowtimes(date || null);
+                renderShowtimes(showtimes || []);
+            } catch (e) {
+                document.getElementById('showtimesBody').innerHTML = `<tr><td colspan="7" style="color:var(--text-secondary);text-align:center;padding:2rem">Failed to load showtimes.</td></tr>`;
+            }
+        }
+
+        function renderShowtimes(showtimes) {
+            const tbody = document.getElementById('showtimesBody');
+            if (!showtimes.length) {
+                tbody.innerHTML = `<tr><td colspan="7" style="color:var(--text-secondary);text-align:center;padding:2rem">No showtimes found.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = showtimes.map(s => {
+                const totalCap = s.totalCapacity || 0;
+                const avail = s.availableSeats !== undefined ? s.availableSeats : totalCap;
+                const pct = totalCap > 0 ? (avail / totalCap) * 100 : 100;
+                const badgeClass = pct > 40 ? 'seats-ok' : pct > 10 ? 'seats-low' : 'seats-full';
+                return `
+                    <tr>
+                        <td><strong>${s.movieTitle || '—'}</strong></td>
+                        <td>${s.theaterName || '—'}</td>
+                        <td>${formatDateTime(s.startTime)}</td>
+                        <td>${formatDateTime(s.endTime)}</td>
+                        <td>${formatCurrency(s.price)}</td>
+                        <td><span class="badge ${badgeClass}">${avail}/${totalCap} seats</span></td>
+                        <td>
+                            <div class="table-actions">
+                                <button class="btn-edit btn-sm" onclick="openEditModal(${s.id})">Edit</button>
+                                <button class="btn-danger btn-sm" onclick="confirmDelete(${s.id})">Delete</button>
+                            </div>
+                        </td>
+                    </tr>`;
+            }).join('');
+        }
+
+        function openAddModal() {
+            document.getElementById('modalTitle').textContent = 'Schedule Showtime';
+            document.getElementById('editId').value = '';
+            populateSelects();
+            const now = new Date();
+            const pad = n => String(n).padStart(2, '0');
+            const local = `${now.getFullYear()}-${pad(now.getMonth()+1)}-${pad(now.getDate())}T${pad(now.getHours())}:00`;
+            document.getElementById('sStart').value = local;
+            document.getElementById('sEnd').value = '';
+            document.getElementById('sPrice').value = '12.50';
+            document.getElementById('showtimeModal').classList.add('open');
+        }
+
+        async function openEditModal(id) {
+            try {
+                const s = await api.getShowtime(id);
+                document.getElementById('modalTitle').textContent = 'Edit Showtime';
+                document.getElementById('editId').value = s.id;
+                populateSelects(s.movieId, s.theaterId);
+                document.getElementById('sStart').value = s.startTime ? s.startTime.slice(0,16) : '';
+                document.getElementById('sEnd').value = s.endTime ? s.endTime.slice(0,16) : '';
+                document.getElementById('sPrice').value = s.price;
+                document.getElementById('showtimeModal').classList.add('open');
+            } catch (e) { showAlert('alertBox', 'Failed to load showtime.', 'error'); }
+        }
+
+        function populateSelects(selMovieId, selTheaterId) {
+            const sm = document.getElementById('sMovie');
+            const st = document.getElementById('sTheater');
+            sm.innerHTML = movies.map(m => `<option value="${m.id}" ${m.id == selMovieId ? 'selected' : ''}>${m.title}</option>`).join('');
+            st.innerHTML = theaters.map(t => `<option value="${t.id}" ${t.id == selTheaterId ? 'selected' : ''}>${t.name}</option>`).join('');
+        }
+
+        function closeModal() { document.getElementById('showtimeModal').classList.remove('open'); }
+        function closeDeleteModal() { document.getElementById('deleteModal').classList.remove('open'); deleteTargetId = null; }
+
+        function confirmDelete(id) {
+            deleteTargetId = id;
+            document.getElementById('deleteModal').classList.add('open');
+            document.getElementById('confirmDeleteBtn').onclick = async () => {
+                try {
+                    await api.deleteShowtime(deleteTargetId);
+                    closeDeleteModal();
+                    showAlert('alertBox', 'Showtime deleted.', 'success');
+                    loadShowtimes();
+                } catch (e) {
+                    showAlert('alertBox', 'Failed to delete showtime.', 'error');
+                    closeDeleteModal();
+                }
+            };
+        }
+
+        async function saveShowtime() {
+            const id = document.getElementById('editId').value;
+            const payload = {
+                movieId: parseInt(document.getElementById('sMovie').value),
+                theaterId: parseInt(document.getElementById('sTheater').value),
+                startTime: document.getElementById('sStart').value,
+                endTime: document.getElementById('sEnd').value,
+                price: parseFloat(document.getElementById('sPrice').value)
+            };
+            if (!payload.startTime || !payload.endTime) { showAlert('alertBox', 'Start and end time are required.', 'error'); return; }
+            if (new Date(payload.startTime) >= new Date(payload.endTime)) { showAlert('alertBox', 'End time must be after start time.', 'error'); return; }
+            try {
+                if (id) await api.updateShowtime(id, payload);
+                else await api.createShowtime(payload);
+                closeModal();
+                showAlert('alertBox', id ? 'Showtime updated!' : 'Showtime scheduled!', 'success');
+                loadShowtimes();
+            } catch (e) {
+                showAlert('alertBox', 'Failed to save showtime.', 'error');
+            }
+        }
+
+        // Auto-fill end time based on movie duration
+        document.getElementById('sMovie').addEventListener('change', function() {
+            const m = movies.find(x => x.id == this.value);
+            if (!m || !document.getElementById('sStart').value) return;
+            const start = new Date(document.getElementById('sStart').value);
+            start.setMinutes(start.getMinutes() + (m.durationMinutes || 120));
+            const pad = n => String(n).padStart(2, '0');
+            document.getElementById('sEnd').value = `${start.getFullYear()}-${pad(start.getMonth()+1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`;
+        });
+        document.getElementById('sStart').addEventListener('change', function() {
+            const m = movies.find(x => x.id == document.getElementById('sMovie').value);
+            if (!m) return;
+            const start = new Date(this.value);
+            start.setMinutes(start.getMinutes() + (m.durationMinutes || 120));
+            const pad = n => String(n).padStart(2, '0');
+            document.getElementById('sEnd').value = `${start.getFullYear()}-${pad(start.getMonth()+1)}-${pad(start.getDate())}T${pad(start.getHours())}:${pad(start.getMinutes())}`;
+        });
+
+        init();
+    </script>
+</body>
+</html>

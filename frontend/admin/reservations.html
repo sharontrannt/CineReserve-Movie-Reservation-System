@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>All Reservations - Admin</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        .admin-layout { display: flex; min-height: 100vh; }
+        .admin-sidebar { width: 240px; background: var(--surface); border-right: 1px solid var(--border); padding: 2rem 0; display: flex; flex-direction: column; flex-shrink: 0; }
+        .admin-sidebar .logo { padding: 0 1.5rem 2rem; font-size: 1.3rem; font-weight: 700; color: var(--primary); }
+        .admin-sidebar nav a { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1.5rem; color: var(--text-secondary); text-decoration: none; transition: all 0.2s; font-size: 0.95rem; }
+        .admin-sidebar nav a:hover, .admin-sidebar nav a.active { background: rgba(229,9,20,0.1); color: var(--primary); border-left: 3px solid var(--primary); }
+        .admin-main { flex: 1; padding: 2rem; overflow-y: auto; }
+        .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; }
+        .page-header h1 { font-size: 1.8rem; font-weight: 700; }
+        .filters { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        .filters input, .filters select { padding: 0.65rem 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); flex: 1; min-width: 140px; }
+        .summary-bar { display: flex; gap: 1rem; margin-bottom: 1.5rem; flex-wrap: wrap; }
+        .summary-item { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.5rem; flex: 1; min-width: 140px; }
+        .summary-item .label { font-size: 0.8rem; color: var(--text-secondary); }
+        .summary-item .value { font-size: 1.4rem; font-weight: 700; margin-top: 0.2rem; }
+        .table-container { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th, .data-table td { padding: 0.85rem 1rem; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9rem; }
+        .data-table th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); background: var(--surface-2); }
+        .data-table tr:last-child td { border-bottom: none; }
+        .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+        .badge { padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+        .badge.confirmed { background: rgba(16,185,129,0.15); color: #10b981; }
+        .badge.cancelled { background: rgba(239,68,68,0.15); color: #ef4444; }
+        .seats-list { display: flex; flex-wrap: wrap; gap: 4px; }
+        .seat-chip { background: var(--surface-2); padding: 0.15rem 0.4rem; border-radius: 4px; font-size: 0.75rem; font-family: monospace; }
+        .pagination { display: flex; gap: 0.5rem; justify-content: center; margin-top: 1.5rem; flex-wrap: wrap; }
+        .pagination button { padding: 0.4rem 0.85rem; border: 1px solid var(--border); background: var(--surface); color: var(--text); border-radius: 6px; cursor: pointer; }
+        .pagination button.active { background: var(--primary); border-color: var(--primary); }
+        .pagination button:disabled { opacity: 0.4; cursor: not-allowed; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <div class="logo">🎬 Admin Panel</div>
+            <nav>
+                <a href="index.html"><span>📊</span> Dashboard</a>
+                <a href="movies.html"><span>🎥</span> Movies</a>
+                <a href="theaters.html"><span>🏛️</span> Theaters</a>
+                <a href="showtimes.html"><span>🕐</span> Showtimes</a>
+                <a href="reservations.html" class="active"><span>🎟️</span> Reservations</a>
+                <a href="users.html"><span>👥</span> Users</a>
+                <a href="../movies.html"><span>🌐</span> View Site</a>
+            </nav>
+        </aside>
+
+        <main class="admin-main">
+            <div class="page-header">
+                <h1>All Reservations</h1>
+                <button class="btn btn-primary" onclick="exportCSV()">⬇ Export CSV</button>
+            </div>
+
+            <div class="filters">
+                <input type="text" id="searchInput" placeholder="Search by user or movie..." oninput="applyFilters()">
+                <select id="statusFilter" onchange="applyFilters()">
+                    <option value="">All Status</option>
+                    <option value="CONFIRMED">Confirmed</option>
+                    <option value="CANCELLED">Cancelled</option>
+                </select>
+            </div>
+
+            <div class="summary-bar" id="summaryBar">
+                <div class="summary-item"><div class="label">Total</div><div class="value" id="sumTotal">—</div></div>
+                <div class="summary-item"><div class="label">Confirmed</div><div class="value" id="sumConfirmed" style="color:#10b981">—</div></div>
+                <div class="summary-item"><div class="label">Cancelled</div><div class="value" id="sumCancelled" style="color:#ef4444">—</div></div>
+                <div class="summary-item"><div class="label">Revenue</div><div class="value" id="sumRevenue" style="color:var(--primary)">—</div></div>
+            </div>
+
+            <div id="alertBox"></div>
+
+            <div class="table-container">
+                <table class="data-table">
+                    <thead><tr><th>ID</th><th>User</th><th>Movie</th><th>Showtime</th><th>Theater</th><th>Seats</th><th>Total</th><th>Status</th><th>Reserved At</th></tr></thead>
+                    <tbody id="reservationsBody"><tr><td colspan="9" style="text-align:center;padding:2rem"><div class="spinner" style="margin:0 auto"></div></td></tr></tbody>
+                </table>
+            </div>
+
+            <div class="pagination" id="pagination"></div>
+        </main>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script>
+        requireAdmin();
+        let allReservations = [];
+        let filtered = [];
+        const PAGE_SIZE = 15;
+        let currentPage = 1;
+
+        async function loadReservations() {
+            try {
+                allReservations = await api.getAllReservations();
+                if (!Array.isArray(allReservations)) allReservations = [];
+                updateSummary(allReservations);
+                applyFilters();
+            } catch (e) {
+                document.getElementById('reservationsBody').innerHTML = `<tr><td colspan="9" style="color:var(--text-secondary);text-align:center;padding:2rem">Failed to load reservations.</td></tr>`;
+            }
+        }
+
+        function updateSummary(data) {
+            const confirmed = data.filter(r => r.status === 'CONFIRMED');
+            const cancelled = data.filter(r => r.status === 'CANCELLED');
+            const revenue = confirmed.reduce((sum, r) => sum + (r.totalPrice || 0), 0);
+            document.getElementById('sumTotal').textContent = data.length;
+            document.getElementById('sumConfirmed').textContent = confirmed.length;
+            document.getElementById('sumCancelled').textContent = cancelled.length;
+            document.getElementById('sumRevenue').textContent = formatCurrency(revenue);
+        }
+
+        function applyFilters() {
+            const q = document.getElementById('searchInput').value.toLowerCase();
+            const status = document.getElementById('statusFilter').value;
+            filtered = allReservations.filter(r =>
+                (!q || (r.username || '').toLowerCase().includes(q) || (r.movieTitle || '').toLowerCase().includes(q)) &&
+                (!status || r.status === status)
+            );
+            currentPage = 1;
+            renderPage();
+        }
+
+        function renderPage() {
+            const tbody = document.getElementById('reservationsBody');
+            if (!filtered.length) {
+                tbody.innerHTML = `<tr><td colspan="9" style="color:var(--text-secondary);text-align:center;padding:2rem">No reservations found.</td></tr>`;
+                document.getElementById('pagination').innerHTML = '';
+                return;
+            }
+            const start = (currentPage - 1) * PAGE_SIZE;
+            const page = filtered.slice(start, start + PAGE_SIZE);
+            tbody.innerHTML = page.map(r => {
+                const seats = r.seats || [];
+                const seatChips = seats.map(s => `<span class="seat-chip">${s.rowLabel}${s.seatNumber}</span>`).join('');
+                return `
+                    <tr>
+                        <td>#${r.id}</td>
+                        <td>${r.username || '—'}</td>
+                        <td>${r.movieTitle || '—'}</td>
+                        <td>${r.showtime ? formatDateTime(r.showtime.startTime) : '—'}</td>
+                        <td>${r.theaterName || '—'}</td>
+                        <td><div class="seats-list">${seatChips || '—'}</div></td>
+                        <td>${formatCurrency(r.totalPrice)}</td>
+                        <td><span class="badge ${r.status?.toLowerCase()}">${r.status}</span></td>
+                        <td>${r.createdAt ? formatDate(r.createdAt) : '—'}</td>
+                    </tr>`;
+            }).join('');
+
+            // Pagination
+            const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+            const pag = document.getElementById('pagination');
+            let html = `<button onclick="goPage(${currentPage-1})" ${currentPage===1?'disabled':''}>← Prev</button>`;
+            for (let i = 1; i <= totalPages; i++) {
+                if (i === 1 || i === totalPages || Math.abs(i - currentPage) <= 2) {
+                    html += `<button onclick="goPage(${i})" class="${i===currentPage?'active':''}">${i}</button>`;
+                } else if (Math.abs(i - currentPage) === 3) {
+                    html += `<button disabled>…</button>`;
+                }
+            }
+            html += `<button onclick="goPage(${currentPage+1})" ${currentPage===totalPages?'disabled':''}>Next →</button>`;
+            pag.innerHTML = html;
+        }
+
+        function goPage(p) {
+            const totalPages = Math.ceil(filtered.length / PAGE_SIZE);
+            if (p < 1 || p > totalPages) return;
+            currentPage = p;
+            renderPage();
+        }
+
+        function exportCSV() {
+            const rows = [['ID','User','Movie','Showtime','Theater','Seats','Total','Status','Reserved At']];
+            filtered.forEach(r => {
+                const seats = (r.seats || []).map(s => `${s.rowLabel}${s.seatNumber}`).join(' ');
+                rows.push([
+                    r.id, r.username || '', r.movieTitle || '',
+                    r.showtime ? r.showtime.startTime : '', r.theaterName || '',
+                    seats, r.totalPrice || 0, r.status, r.createdAt || ''
+                ]);
+            });
+            const csv = rows.map(r => r.map(c => `"${c}"`).join(',')).join('\n');
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = `reservations-${new Date().toISOString().slice(0,10)}.csv`;
+            a.click();
+        }
+
+        loadReservations();
+    </script>
+</body>
+</html>

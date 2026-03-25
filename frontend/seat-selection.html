@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Select Seats - CineBook</title>
+  <link rel="stylesheet" href="/css/style.css">
+  
+</head>
+<body>
+  <nav class="navbar">
+    <a href="/movies.html" class="navbar-brand">&#127916; <span>CineBook</span></a>
+    <ul class="navbar-nav">
+      <li><a href="/movies.html" id="nav-movies">Movies</a></li>
+    </ul>
+    <div class="navbar-user" id="navbar-user"></div>
+  </nav>
+  <div class="container">
+    <div id="seat-page">
+      <div class="loading"><div class="spinner"></div><span>Loading seats...</span></div>
+    </div>
+  </div>
+    <script src="/js/api.js"></script>
+    <script src="/js/auth.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const showtimeId = params.get('showtimeId');
+    let selectedSeats = [];
+    let showtime = null;
+    let allSeats = [];
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      requireAuth();
+      setupNavbar();
+      if (!showtimeId) { window.location.href = '/movies.html'; return; }
+      try {
+        [showtime, allSeats] = await Promise.all([
+          api.getShowtime(showtimeId),
+          api.getShowtimeSeats(showtimeId)
+        ]);
+        renderPage();
+      } catch(e) {
+        document.getElementById('seat-page').innerHTML =
+          '<div class="alert alert-error">Failed to load: ' + e.message + '</div>';
+      }
+    });
+
+    function renderPage() {
+      document.getElementById('seat-page').innerHTML = `
+        <div class="page-header">
+          <div>
+            <a href="javascript:history.back()" style="color:var(--text-muted);font-size:0.875rem">&#8592; Back</a>
+            <h1 class="page-title" style="margin-top:0.25rem">${showtime.movieTitle}</h1>
+            <p class="page-subtitle">
+              ${formatDateTime(showtime.startTime)} &bull; ${showtime.theaterName} &bull;
+              <span style="color:var(--accent-gold)">${formatCurrency(showtime.price)} / seat</span>
+            </p>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 300px;gap:2rem;align-items:start" id="seat-layout">
+          <div>
+            <h2 style="margin-bottom:1rem;font-size:1rem;font-weight:600;color:var(--text-secondary)">SELECT YOUR SEATS</h2>
+            <div class="seat-map-container" id="seat-map"></div>
+            <div class="seat-legend">
+              <div class="legend-item"><div class="legend-box available"></div>Available</div>
+              <div class="legend-item"><div class="legend-box selected"></div>Selected</div>
+              <div class="legend-item"><div class="legend-box taken"></div>Taken</div>
+            </div>
+          </div>
+          <div>
+            <div class="card" style="position:sticky;top:80px">
+              <div class="card-body">
+                <h3 style="margin-bottom:1rem">Booking Summary</h3>
+                <div id="summary-content"></div>
+                <div id="alert-container"></div>
+                <button class="btn btn-primary btn-block" id="confirm-btn" onclick="confirmBooking()" disabled>
+                  Confirm Booking
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+
+      if (window.innerWidth < 768) {
+        document.getElementById('seat-layout').style.gridTemplateColumns = '1fr';
+      }
+
+      renderSeatMap();
+      updateSummary();
+    }
+
+    function renderSeatMap() {
+      const rows = {};
+      allSeats.forEach(s => {
+        if (!rows[s.rowLabel]) rows[s.rowLabel] = [];
+        rows[s.rowLabel].push(s);
+      });
+
+      const map = document.getElementById('seat-map');
+      map.innerHTML = '<div class="screen"></div>';
+
+      Object.keys(rows).sort().forEach(rowLabel => {
+        const rowEl = document.createElement('div');
+        rowEl.className = 'seat-row';
+        const lbl = document.createElement('div');
+        lbl.className = 'row-label';
+        lbl.textContent = rowLabel;
+        rowEl.appendChild(lbl);
+
+        rows[rowLabel].sort((a, b) => a.seatNumber - b.seatNumber).forEach(s => {
+          const seatEl = document.createElement('div');
+          seatEl.className = 'seat ' + (s.taken ? 'taken' : (selectedSeats.includes(s.id) ? 'selected' : 'available'));
+          seatEl.textContent = s.seatNumber;
+          seatEl.title = rowLabel + s.seatNumber;
+          if (!s.taken) {
+            seatEl.onclick = () => toggleSeat(s.id);
+          }
+          rowEl.appendChild(seatEl);
+        });
+        map.appendChild(rowEl);
+      });
+    }
+
+    function toggleSeat(seatId) {
+      const idx = selectedSeats.indexOf(seatId);
+      if (idx === -1) {
+        if (selectedSeats.length >= 8) {
+          showAlert('alert-container', 'Maximum 8 seats per booking');
+          return;
+        }
+        selectedSeats.push(seatId);
+      } else {
+        selectedSeats.splice(idx, 1);
+      }
+      renderSeatMap();
+      updateSummary();
+    }
+
+    function updateSummary() {
+      const total = selectedSeats.length * parseFloat(showtime.price);
+      const seatLabels = selectedSeats.map(id => {
+        const s = allSeats.find(seat => seat.id === id);
+        return s ? s.rowLabel + s.seatNumber : '?';
+      });
+
+      document.getElementById('summary-content').innerHTML = `
+        <div style="margin-bottom:1rem">
+          <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem">
+            <span style="color:var(--text-secondary)">Movie</span>
+            <span style="font-weight:600;text-align:right;max-width:150px">${showtime.movieTitle}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem">
+            <span style="color:var(--text-secondary)">Date & Time</span>
+            <span>${formatDateTime(showtime.startTime)}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem">
+            <span style="color:var(--text-secondary)">Theater</span>
+            <span>${showtime.theaterName}</span>
+          </div>
+          <hr style="border-color:var(--border);margin:0.75rem 0">
+          <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem">
+            <span style="color:var(--text-secondary)">Seats (${selectedSeats.length})</span>
+            <span>${seatLabels.join(', ') || 'None selected'}</span>
+          </div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:0.5rem">
+            <span style="color:var(--text-secondary)">Price/seat</span>
+            <span>${formatCurrency(showtime.price)}</span>
+          </div>
+          <hr style="border-color:var(--border);margin:0.75rem 0">
+          <div style="display:flex;justify-content:space-between;font-size:1.1rem;font-weight:700">
+            <span>Total</span>
+            <span style="color:var(--accent-gold)">${formatCurrency(total)}</span>
+          </div>
+        </div>
+      `;
+      document.getElementById('confirm-btn').disabled = selectedSeats.length === 0;
+    }
+
+    async function confirmBooking() {
+      const btn = document.getElementById('confirm-btn');
+      btn.disabled = true; btn.textContent = 'Processing...';
+      try {
+        await api.createReservation({ showtimeId: parseInt(showtimeId), seatIds: selectedSeats });
+        showAlert('alert-container', 'Booking confirmed! Redirecting...', 'success');
+        setTimeout(() => window.location.href = '/my-reservations.html', 1500);
+      } catch(e) {
+        showAlert('alert-container', e.message || 'Booking failed');
+        btn.disabled = false; btn.textContent = 'Confirm Booking';
+      }
+    }
+  </script>
+</body></html>

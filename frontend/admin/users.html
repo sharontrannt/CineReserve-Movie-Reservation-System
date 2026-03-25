@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Users - Admin</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        .admin-layout { display: flex; min-height: 100vh; }
+        .admin-sidebar { width: 240px; background: var(--surface); border-right: 1px solid var(--border); padding: 2rem 0; display: flex; flex-direction: column; flex-shrink: 0; }
+        .admin-sidebar .logo { padding: 0 1.5rem 2rem; font-size: 1.3rem; font-weight: 700; color: var(--primary); }
+        .admin-sidebar nav a { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1.5rem; color: var(--text-secondary); text-decoration: none; transition: all 0.2s; font-size: 0.95rem; }
+        .admin-sidebar nav a:hover, .admin-sidebar nav a.active { background: rgba(229,9,20,0.1); color: var(--primary); border-left: 3px solid var(--primary); }
+        .admin-main { flex: 1; padding: 2rem; overflow-y: auto; }
+        .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; }
+        .page-header h1 { font-size: 1.8rem; font-weight: 700; }
+        .filters { display: flex; gap: 0.75rem; margin-bottom: 1.5rem; }
+        .filters input, .filters select { padding: 0.65rem 0.9rem; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; color: var(--text); flex: 1; }
+        .table-container { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+        .data-table { width: 100%; border-collapse: collapse; }
+        .data-table th, .data-table td { padding: 0.85rem 1rem; text-align: left; border-bottom: 1px solid var(--border); }
+        .data-table th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-secondary); background: var(--surface-2); }
+        .data-table tr:last-child td { border-bottom: none; }
+        .data-table tr:hover td { background: rgba(255,255,255,0.02); }
+        .badge { padding: 0.2rem 0.6rem; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+        .badge.admin { background: rgba(229,9,20,0.15); color: var(--primary); }
+        .badge.user { background: rgba(99,102,241,0.15); color: #818cf8; }
+        .avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--primary); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; font-size: 0.85rem; color: white; }
+        .user-cell { display: flex; align-items: center; gap: 0.75rem; }
+        .btn-promote { background: #f59e0b; color: white; border: none; border-radius: 6px; cursor: pointer; padding: 0.35rem 0.75rem; font-size: 0.8rem; transition: opacity 0.2s; }
+        .btn-promote:hover { opacity: 0.8; }
+        .btn-promoted { background: var(--surface-2); color: var(--text-secondary); border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.75rem; font-size: 0.8rem; cursor: default; }
+        .stats-row { display: flex; gap: 1rem; margin-bottom: 1.5rem; }
+        .stats-row .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 0.85rem 1.25rem; flex: 1; }
+        .stats-row .stat .num { font-size: 1.5rem; font-weight: 700; }
+        .stats-row .stat .lbl { font-size: 0.8rem; color: var(--text-secondary); }
+        /* Confirm modal */
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center; }
+        .modal-overlay.open { display: flex; }
+        .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2rem; width: 100%; max-width: 400px; text-align: center; }
+        .modal-actions { display: flex; gap: 0.75rem; justify-content: center; margin-top: 1.5rem; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <div class="logo">🎬 Admin Panel</div>
+            <nav>
+                <a href="index.html"><span>📊</span> Dashboard</a>
+                <a href="movies.html"><span>🎥</span> Movies</a>
+                <a href="theaters.html"><span>🏛️</span> Theaters</a>
+                <a href="showtimes.html"><span>🕐</span> Showtimes</a>
+                <a href="reservations.html"><span>🎟️</span> Reservations</a>
+                <a href="users.html" class="active"><span>👥</span> Users</a>
+                <a href="../movies.html"><span>🌐</span> View Site</a>
+            </nav>
+        </aside>
+
+        <main class="admin-main">
+            <div class="page-header">
+                <h1>Users</h1>
+                <span id="totalCount" style="color:var(--text-secondary);font-size:0.9rem"></span>
+            </div>
+
+            <div class="stats-row" id="statsRow">
+                <div class="stat"><div class="num" id="statTotalUsers">—</div><div class="lbl">Total Users</div></div>
+                <div class="stat"><div class="num" id="statAdmins" style="color:var(--primary)">—</div><div class="lbl">Admins</div></div>
+                <div class="stat"><div class="num" id="statRegular" style="color:#818cf8">—</div><div class="lbl">Regular Users</div></div>
+            </div>
+
+            <div class="filters">
+                <input type="text" id="searchInput" placeholder="Search users..." oninput="filterUsers()">
+                <select id="roleFilter" onchange="filterUsers()">
+                    <option value="">All Roles</option>
+                    <option value="ROLE_ADMIN">Admins</option>
+                    <option value="ROLE_USER">Regular Users</option>
+                </select>
+            </div>
+
+            <div id="alertBox"></div>
+
+            <div class="table-container">
+                <table class="data-table">
+                    <thead><tr><th>User</th><th>Email</th><th>Role</th><th>Member Since</th><th>Actions</th></tr></thead>
+                    <tbody id="usersBody"><tr><td colspan="5" style="text-align:center;padding:2rem"><div class="spinner" style="margin:0 auto"></div></td></tr></tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+
+    <!-- Promote Confirm Modal -->
+    <div class="modal-overlay" id="promoteModal">
+        <div class="modal">
+            <div style="font-size:3rem;margin-bottom:1rem">👑</div>
+            <h2>Promote to Admin?</h2>
+            <p style="color:var(--text-secondary);margin:0.5rem 0 0" id="promoteMsg">This user will gain full admin access.</p>
+            <div class="modal-actions">
+                <button class="btn" onclick="closePromoteModal()" style="background:var(--surface-2);color:var(--text)">Cancel</button>
+                <button class="btn btn-primary" id="confirmPromoteBtn">Promote</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script>
+        requireAdmin();
+        let allUsers = [];
+        let promoteTargetId = null;
+        const currentUser = getUser();
+
+        async function loadUsers() {
+            try {
+                allUsers = await api.getAllUsers();
+                if (!Array.isArray(allUsers)) allUsers = [];
+                updateStats();
+                filterUsers();
+            } catch (e) {
+                document.getElementById('usersBody').innerHTML = `<tr><td colspan="5" style="color:var(--text-secondary);text-align:center;padding:2rem">Failed to load users.</td></tr>`;
+            }
+        }
+
+        function updateStats() {
+            const admins = allUsers.filter(u => u.role === 'ROLE_ADMIN');
+            document.getElementById('statTotalUsers').textContent = allUsers.length;
+            document.getElementById('statAdmins').textContent = admins.length;
+            document.getElementById('statRegular').textContent = allUsers.length - admins.length;
+        }
+
+        function filterUsers() {
+            const q = document.getElementById('searchInput').value.toLowerCase();
+            const role = document.getElementById('roleFilter').value;
+            const filtered = allUsers.filter(u =>
+                (!q || u.username.toLowerCase().includes(q) || (u.email || '').toLowerCase().includes(q)) &&
+                (!role || u.role === role)
+            );
+            renderUsers(filtered);
+        }
+
+        function renderUsers(users) {
+            const tbody = document.getElementById('usersBody');
+            if (!users.length) {
+                tbody.innerHTML = `<tr><td colspan="5" style="color:var(--text-secondary);text-align:center;padding:2rem">No users found.</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = users.map(u => {
+                const isAdmin = u.role === 'ROLE_ADMIN';
+                const isSelf = currentUser && u.username === currentUser.username;
+                const initial = (u.username || '?').charAt(0).toUpperCase();
+                const joined = u.createdAt ? formatDate(u.createdAt) : '—';
+                const actionBtn = isAdmin
+                    ? `<span class="btn-promoted">Already Admin</span>`
+                    : isSelf
+                    ? `<span class="btn-promoted">That's You</span>`
+                    : `<button class="btn-promote" onclick="confirmPromote(${u.id}, '${u.username}')">Promote to Admin</button>`;
+                return `
+                    <tr>
+                        <td>
+                            <div class="user-cell">
+                                <div class="avatar">${initial}</div>
+                                <div><div style="font-weight:600">${u.username}</div>${isSelf ? '<div style="font-size:0.75rem;color:var(--text-secondary)">You</div>' : ''}</div>
+                            </div>
+                        </td>
+                        <td style="color:var(--text-secondary)">${u.email || '—'}</td>
+                        <td><span class="badge ${isAdmin ? 'admin' : 'user'}">${isAdmin ? '👑 Admin' : '👤 User'}</span></td>
+                        <td style="color:var(--text-secondary)">${joined}</td>
+                        <td>${actionBtn}</td>
+                    </tr>`;
+            }).join('');
+        }
+
+        function confirmPromote(id, username) {
+            promoteTargetId = id;
+            document.getElementById('promoteMsg').textContent = `"${username}" will gain full admin access to this system.`;
+            document.getElementById('promoteModal').classList.add('open');
+            document.getElementById('confirmPromoteBtn').onclick = async () => {
+                try {
+                    await api.promoteUser(promoteTargetId);
+                    closePromoteModal();
+                    showAlert('alertBox', `${username} has been promoted to Admin.`, 'success');
+                    loadUsers();
+                } catch (e) {
+                    showAlert('alertBox', 'Failed to promote user.', 'error');
+                    closePromoteModal();
+                }
+            };
+        }
+
+        function closePromoteModal() { document.getElementById('promoteModal').classList.remove('open'); promoteTargetId = null; }
+
+        loadUsers();
+    </script>
+</body>
+</html>

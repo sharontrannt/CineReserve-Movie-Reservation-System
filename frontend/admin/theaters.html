@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Theaters - Admin</title>
+    <link rel="stylesheet" href="../css/style.css">
+    <style>
+        .admin-layout { display: flex; min-height: 100vh; }
+        .admin-sidebar { width: 240px; background: var(--surface); border-right: 1px solid var(--border); padding: 2rem 0; display: flex; flex-direction: column; flex-shrink: 0; }
+        .admin-sidebar .logo { padding: 0 1.5rem 2rem; font-size: 1.3rem; font-weight: 700; color: var(--primary); }
+        .admin-sidebar nav a { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1.5rem; color: var(--text-secondary); text-decoration: none; transition: all 0.2s; font-size: 0.95rem; }
+        .admin-sidebar nav a:hover, .admin-sidebar nav a.active { background: rgba(229,9,20,0.1); color: var(--primary); border-left: 3px solid var(--primary); }
+        .admin-main { flex: 1; padding: 2rem; overflow-y: auto; }
+        .page-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 2rem; }
+        .page-header h1 { font-size: 1.8rem; font-weight: 700; }
+        .theaters-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.5rem; }
+        .theater-card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1.5rem; }
+        .theater-card h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 0.75rem; display: flex; align-items: center; gap: 0.5rem; }
+        .theater-card .info-row { display: flex; justify-content: space-between; color: var(--text-secondary); font-size: 0.9rem; padding: 0.3rem 0; border-bottom: 1px solid var(--border); }
+        .theater-card .info-row:last-of-type { border-bottom: none; }
+        .theater-card .info-row span:last-child { color: var(--text); font-weight: 600; }
+        .theater-actions { display: flex; gap: 0.5rem; margin-top: 1rem; }
+        .seat-preview { margin-top: 1rem; }
+        .seat-preview .row-preview { display: flex; gap: 3px; margin-bottom: 3px; flex-wrap: wrap; }
+        .seat-dot { width: 10px; height: 10px; background: var(--primary); border-radius: 2px; opacity: 0.7; }
+        .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 1000; align-items: center; justify-content: center; }
+        .modal-overlay.open { display: flex; }
+        .modal { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2rem; width: 100%; max-width: 480px; }
+        .modal h2 { font-size: 1.3rem; margin-bottom: 1.5rem; }
+        .form-group { margin-bottom: 1.2rem; }
+        .form-group label { display: block; margin-bottom: 0.4rem; font-size: 0.9rem; color: var(--text-secondary); }
+        .form-group input { width: 100%; padding: 0.65rem 0.9rem; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 0.95rem; }
+        .form-row { display: flex; gap: 1rem; }
+        .form-row .form-group { flex: 1; }
+        .modal-actions { display: flex; gap: 0.75rem; justify-content: flex-end; margin-top: 1.5rem; }
+        .btn-danger { background: #dc2626; color: white; border: none; border-radius: 6px; cursor: pointer; transition: opacity 0.2s; padding: 0.5rem 1rem; }
+        .btn-danger:hover { opacity: 0.8; }
+        .info-note { background: rgba(251,191,36,0.1); border: 1px solid rgba(251,191,36,0.3); border-radius: 8px; padding: 0.75rem 1rem; font-size: 0.85rem; color: #fbbf24; margin-bottom: 1.5rem; }
+    </style>
+</head>
+<body>
+    <div class="admin-layout">
+        <aside class="admin-sidebar">
+            <div class="logo">🎬 Admin Panel</div>
+            <nav>
+                <a href="index.html"><span>📊</span> Dashboard</a>
+                <a href="movies.html"><span>🎥</span> Movies</a>
+                <a href="theaters.html" class="active"><span>🏛️</span> Theaters</a>
+                <a href="showtimes.html"><span>🕐</span> Showtimes</a>
+                <a href="reservations.html"><span>🎟️</span> Reservations</a>
+                <a href="users.html"><span>👥</span> Users</a>
+                <a href="../movies.html"><span>🌐</span> View Site</a>
+            </nav>
+        </aside>
+
+        <main class="admin-main">
+            <div class="page-header">
+                <h1>Theaters</h1>
+                <button class="btn btn-primary" onclick="openAddModal()">+ Add Theater</button>
+            </div>
+
+            <div id="alertBox"></div>
+
+            <div class="info-note">
+                ⚠️ Seats are automatically generated when a theater is created. Deleting a theater will remove all related data.
+            </div>
+
+            <div class="theaters-grid" id="theatersGrid">
+                <div class="loading"><div class="spinner"></div></div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Add Modal -->
+    <div class="modal-overlay" id="theaterModal">
+        <div class="modal">
+            <h2>Add Theater</h2>
+            <div class="form-group"><label>Theater Name</label><input type="text" id="tName" placeholder="e.g. Hall 1 - Main Screen"></div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label>Total Rows</label>
+                    <input type="number" id="tRows" min="1" max="26" value="8" placeholder="Max 26 (A-Z)">
+                    <small style="color:var(--text-secondary)">Rows labeled A–Z</small>
+                </div>
+                <div class="form-group">
+                    <label>Seats Per Row</label>
+                    <input type="number" id="tSeats" min="1" max="30" value="10">
+                </div>
+            </div>
+            <div id="seatPreviewInfo" style="color:var(--text-secondary);font-size:0.9rem;margin-top:-0.5rem;margin-bottom:1rem"></div>
+            <div class="modal-actions">
+                <button class="btn" onclick="closeModal()" style="background:var(--surface-2);color:var(--text)">Cancel</button>
+                <button class="btn btn-primary" onclick="saveTheater()">Create Theater</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Confirm Delete -->
+    <div class="modal-overlay" id="deleteModal">
+        <div class="modal" style="max-width:400px;text-align:center">
+            <div style="font-size:3rem;margin-bottom:1rem">🏛️</div>
+            <h2>Delete Theater?</h2>
+            <p style="color:var(--text-secondary);margin:0.5rem 0 1.5rem">This will remove all seats and cannot be undone.</p>
+            <div class="modal-actions" style="justify-content:center">
+                <button class="btn" onclick="closeDeleteModal()" style="background:var(--surface-2);color:var(--text)">Cancel</button>
+                <button class="btn-danger" id="confirmDeleteBtn">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="../js/api.js"></script>
+    <script src="../js/auth.js"></script>
+    <script>
+        requireAdmin();
+
+        // Update seat count preview
+        ['tRows','tSeats'].forEach(id => {
+            document.getElementById(id).addEventListener('input', updatePreview);
+        });
+        function updatePreview() {
+            const r = parseInt(document.getElementById('tRows').value) || 0;
+            const s = parseInt(document.getElementById('tSeats').value) || 0;
+            document.getElementById('seatPreviewInfo').textContent = `Total seats: ${r * s}`;
+        }
+        updatePreview();
+
+        let deleteTargetId = null;
+
+        async function loadTheaters() {
+            try {
+                const theaters = await api.getTheaters();
+                renderTheaters(theaters);
+            } catch (e) {
+                document.getElementById('theatersGrid').innerHTML = '<p style="color:var(--text-secondary)">Failed to load theaters.</p>';
+            }
+        }
+
+        function renderTheaters(theaters) {
+            const grid = document.getElementById('theatersGrid');
+            if (!theaters || theaters.length === 0) {
+                grid.innerHTML = `<p style="color:var(--text-secondary)">No theaters yet. Add one to get started.</p>`;
+                return;
+            }
+            grid.innerHTML = theaters.map(t => {
+                const rows = t.totalRows || 0;
+                const cols = t.seatsPerRow || 0;
+                const rowLabels = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.slice(0, Math.min(rows, 5));
+                const previewCols = Math.min(cols, 15);
+                const previewRows = rowLabels.split('').map(r =>
+                    `<div class="row-preview">${Array(previewCols).fill('<div class="seat-dot"></div>').join('')}${cols > 15 ? '…' : ''}</div>`
+                ).join('');
+                return `
+                    <div class="theater-card">
+                        <h3>🏛️ ${t.name}</h3>
+                        <div class="info-row"><span>Total Rows</span><span>${rows} (A–${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'[rows-1] || '?'})</span></div>
+                        <div class="info-row"><span>Seats Per Row</span><span>${cols}</span></div>
+                        <div class="info-row"><span>Total Capacity</span><span>${rows * cols} seats</span></div>
+                        <div class="seat-preview">${previewRows}${rows > 5 ? '<p style="font-size:0.75rem;color:var(--text-secondary);margin-top:4px">+ more rows...</p>' : ''}</div>
+                        <div class="theater-actions">
+                            <button class="btn-danger" onclick="confirmDelete(${t.id})">Delete Theater</button>
+                        </div>
+                    </div>`;
+            }).join('');
+        }
+
+        function openAddModal() { document.getElementById('theaterModal').classList.add('open'); }
+        function closeModal() { document.getElementById('theaterModal').classList.remove('open'); }
+        function closeDeleteModal() { document.getElementById('deleteModal').classList.remove('open'); deleteTargetId = null; }
+
+        function confirmDelete(id) {
+            deleteTargetId = id;
+            document.getElementById('deleteModal').classList.add('open');
+            document.getElementById('confirmDeleteBtn').onclick = async () => {
+                try {
+                    await api.deleteTheater(deleteTargetId);
+                    closeDeleteModal();
+                    showAlert('alertBox', 'Theater deleted.', 'success');
+                    loadTheaters();
+                } catch (e) {
+                    showAlert('alertBox', 'Failed to delete theater.', 'error');
+                    closeDeleteModal();
+                }
+            };
+        }
+
+        async function saveTheater() {
+            const name = document.getElementById('tName').value.trim();
+            const totalRows = parseInt(document.getElementById('tRows').value);
+            const seatsPerRow = parseInt(document.getElementById('tSeats').value);
+            if (!name) { showAlert('alertBox', 'Name is required.', 'error'); return; }
+            if (!totalRows || totalRows < 1 || totalRows > 26) { showAlert('alertBox', 'Rows must be between 1 and 26.', 'error'); return; }
+            if (!seatsPerRow || seatsPerRow < 1 || seatsPerRow > 30) { showAlert('alertBox', 'Seats per row must be between 1 and 30.', 'error'); return; }
+            try {
+                await api.createTheater({ name, totalRows, seatsPerRow });
+                closeModal();
+                showAlert('alertBox', `Theater "${name}" created with ${totalRows * seatsPerRow} seats!`, 'success');
+                loadTheaters();
+            } catch (e) {
+                showAlert('alertBox', 'Failed to create theater.', 'error');
+            }
+        }
+
+        loadTheaters();
+    </script>
+</body>
+</html>
